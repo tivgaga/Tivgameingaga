@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tornado Intercept Vehicle Builder</title>
+  <style>
+    body { background:#222; color:white; font-family:sans-serif; text-align:center; }
+    canvas { background:#444; display:block; margin:20px auto; border:2px solid white; }
+    .btn { padding:10px 20px; margin:5px; background:#28a; color:white; border:none; cursor:pointer; }
+    .btn:hover { background:#49c; }
+    #windSpeed { font-size: 20px; margin-top: 10px; }
+    select { padding:8px; margin-top:10px; }
+  </style>
+</head>
+<body>
+  <h1>Tornado Intercept Vehicle Builder</h1>
+  <p>Выбери машину и улучшай её, чтобы выжить в торнадо!</p>
+
+  <label for="vehicleSelect">Выбор машины: </label>
+  <select id="vehicleSelect" onchange="selectVehicle()">
+    <option value="classic">TIV Classic (легкий пикап)</option>
+    <option value="tiv2">TIV 2 (средний штурмовой)</option>
+    <option value="dominator3">Dominator 3 (тяжелый)</option>
+    <option value="suv">Custom SUV (разведчик)</option>
+  </select>
+
+  <br><br>
+
+  <button class="btn" onclick="upgrade('armor')">Добавить броню</button>
+  <button class="btn" onclick="upgrade('weight')">Добавить утяжеление</button>
+  <button class="btn" onclick="upgrade('anchors')">Добавить якоря</button>
+  <button class="btn" onclick="testTornado()">Тест против торнадо</button>
+
+  <div id="windSpeed">Скорость ветра: 0 км/ч | 0 mph | EF0</div>
+  <canvas id="game" width="600" height="400"></canvas>
+
+  <!-- Звук ветра -->
+  <audio id="windSound" loop>
+    <source src="https://cdn.pixabay.com/download/audio/2022/03/10/audio_f8a7c42206.mp3?filename=strong-wind-110235.mp3" type="audio/mpeg">
+  </audio>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const windDisplay = document.getElementById('windSpeed');
+    const windSound = document.getElementById('windSound');
+
+    // Доступные машины
+    const vehicles = {
+      classic: { name:'TIV Classic', weight:1, armor:0, anchors:0, color:'orange', width:80, height:40 },
+      tiv2: { name:'TIV 2', weight:2, armor:1, anchors:1, color:'red', width:90, height:45 },
+      dominator3: { name:'Dominator 3', weight:3, armor:2, anchors:2, color:'darkred', width:100, height:50 },
+      suv: { name:'Custom SUV', weight:1, armor:1, anchors:0, color:'yellow', width:85, height:45 },
+    };
+
+    let tiv = { x:300, y:300, ...vehicles.classic };
+    let tornado = { x:300, y:150, radius:40, windSpeed: 0, angle: 0 };
+
+    function selectVehicle(){
+      const select = document.getElementById('vehicleSelect').value;
+      tiv = { x:300, y:300, ...vehicles[select] };
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+
+      // Tornado animation
+      ctx.save();
+      ctx.translate(tornado.x, tornado.y);
+      ctx.rotate(tornado.angle);
+      let gradient = ctx.createRadialGradient(0,0,10,0,0,tornado.radius);
+      gradient.addColorStop(0,"#ccc");
+      gradient.addColorStop(1,"#444");
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.moveTo(-tornado.radius, -tornado.radius);
+      ctx.lineTo(tornado.radius, -tornado.radius);
+      ctx.lineTo(tornado.radius/2, tornado.radius);
+      ctx.lineTo(-tornado.radius/2, tornado.radius);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Rotate tornado for animation
+      tornado.angle += 0.05;
+
+      // TIV
+      ctx.fillStyle = tiv.color;
+      ctx.fillRect(tiv.x-tiv.width/2,tiv.y-tiv.height/2,tiv.width,tiv.height);
+
+      // Radar (мини-карта)
+      ctx.strokeStyle = "white";
+      ctx.strokeRect(480,10,110,110); // рамка радара
+      // Торнадо на радаре (серый круг)
+      ctx.fillStyle = "gray";
+      ctx.beginPath();
+      ctx.arc(480 + tornado.x/6, 10 + tornado.y/6, 5, 0, Math.PI*2);
+      ctx.fill();
+      // Машина на радаре
+      ctx.fillStyle = tiv.color;
+      ctx.beginPath();
+      ctx.arc(480 + tiv.x/6, 10 + tiv.y/6, 4, 0, Math.PI*2);
+      ctx.fill();
+
+      // Info text
+      ctx.fillStyle = 'white';
+      ctx.fillText(`Броня:${tiv.armor}  Вес:${tiv.weight}  Якоря:${tiv.anchors}`, 10,20);
+
+      requestAnimationFrame(draw);
+    }
+
+    function upgrade(type){
+      tiv[type] += 1;
+    }
+
+    function getEFscale(power){
+      if(power < 6) return "EF0";
+      if(power < 9) return "EF1";
+      if(power < 12) return "EF2";
+      if(power < 15) return "EF3";
+      if(power < 18) return "EF4";
+      return "EF5";
+    }
+
+    function testTornado(){
+      let stability = tiv.weight*2 + tiv.anchors*3 + tiv.armor;
+
+      // Сила торнадо от 5 до 20
+      let tornadoPower = Math.floor(Math.random()*15+5);
+      // Конвертация в скорость ветра (1 ед ≈ 20 км/ч)
+      tornado.windSpeed = tornadoPower * 20;
+      let windMph = Math.round(tornado.windSpeed / 1.609);
+
+      // EF шкала
+      let ef = getEFscale(tornadoPower);
+
+      // Обновляем надпись
+      windDisplay.innerText = `Скорость ветра: ${tornado.windSpeed} км/ч | ${windMph} mph | ${ef}`;
+
+      // Меняем размер торнадо по силе
+      tornado.radius = 20 + tornadoPower * 3;
+
+      // Настройка громкости звука ветра (от 0.2 до 1.0)
+      windSound.volume = Math.min(1, tornadoPower / 20 + 0.2);
+      windSound.play();
+
+      if(stability >= tornadoPower){
+        alert(`Выжили! Сила торнадо: ${tornadoPower} (${ef})`);
+      }else{
+        alert(`Перевернуло! Сила торнадо: ${tornadoPower} (${ef})`);
+      }
+    }
+
+    draw();
+  </script>
+</body>
+</html>
